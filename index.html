@@ -42,6 +42,13 @@ body{min-height:100vh}body::before{content:"";position:fixed;inset:0;z-index:-1;
 #add[hidden]{display:none}#home{padding-bottom:5.5rem}
 a.add{text-decoration:none}.tab-pre #add,.tab-pre #form,.tab-pre #list,.tab-pre #msg{display:none!important}
 .pv{background:var(--card);border:1px solid var(--line);border-radius:.9rem;padding:1rem;margin-bottom:.7rem}.pv .sub{display:block}
+header{position:relative;display:flex;align-items:flex-start;gap:.6rem}header h1{flex:1}
+#abrir{font-size:1.4rem;padding:.4rem .8rem}
+#menu{position:absolute;right:0;top:3.4rem;z-index:6;display:grid;gap:.5rem;min-width:13rem;padding:.6rem;background:var(--card);border:1px solid var(--line);border-radius:.9rem;box-shadow:0 8px 24px #000c}#menu[hidden]{display:none}
+.confoto-pv{background-size:cover;background-position:center 25%;color:#fff;min-height:12rem}.confoto-pv .sub{color:#eee}
+#gal{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;align-items:start}
+.cuadro{background:var(--card);border:1px solid var(--line);border-radius:.8rem;padding:.5rem;font-size:.85rem;overflow-wrap:anywhere}
+.cuadro img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:.5rem;display:block}#gal a{color:#ffb21c;font-size:.75rem}#gal p{margin:.4rem 0 0}
 </style>
 </head>
 <body>
@@ -50,7 +57,7 @@ a.add{text-decoration:none}.tab-pre #add,.tab-pre #form,.tab-pre #list,.tab-pre 
 </section>
 <main>
 <section id="home">
-<h1>Mis entradas</h1>
+<header><h1>Mis entradas</h1><button id="abrir" aria-label="Menú" aria-expanded="false">☰</button><div id="menu" hidden><button id="huella">Activar huella</button><button id="exportar">💾 Respaldar</button><label class="add">Restaurar<input type="file" id="importar" accept=".json,application/json" hidden></label></div></header>
 <div class="row"><button id="tent" class="main">🎫 Entradas</button><button id="tpre">⏰ Preventas</button></div>
 <div id="pre" hidden>
 <form id="pform"><label>Artista<input id="part" required maxlength="80"></label><label>Fecha y hora de la preventa<input id="pcuando" type="datetime-local" required></label><button class="main">Guardar preventa</button></form>
@@ -68,7 +75,7 @@ a.add{text-decoration:none}.tab-pre #add,.tab-pre #form,.tab-pre #list,.tab-pre 
 <button type="button" id="cancel">Cancelar</button>
 </form>
 <div id="list"></div>
-<div class="row"><button id="huella">Activar huella</button><button id="exportar">💾 Respaldar</button><label class="add">Restaurar<input type="file" id="importar" accept=".json,application/json" hidden></label></div>
+<div class="row"></div>
 </section>
 <section id="view" hidden>
 <button id="back">Volver</button>
@@ -77,6 +84,7 @@ a.add{text-decoration:none}.tab-pre #add,.tab-pre #form,.tab-pre #list,.tab-pre 
 <div class="row"><button id="puerta" class="main">🚪 Modo puerta</button></div>
 <button id="salir" class="main" hidden>Salir del modo puerta</button>
 <div id="pages"></div>
+<div><h2>En Chile</h2><div id="gal"></div></div>
 <div><h2>Escuchar</h2><div id="mus"></div></div>
 <label class="add main" style="margin:.5rem 0">➕ Agregar otro PDF<input type="file" id="mas" accept="application/pdf,.pdf" multiple hidden></label>
 <div class="row">
@@ -149,7 +157,7 @@ function render(){
 
 async function open(t){
   current=t;$('home').hidden=true;$('view').hidden=false;scrollTo(0,0);
-  $('vtitle').textContent=t.artista;$('vcuenta').textContent=faltan(t.fecha);musica(t);$('del').textContent='Eliminar entrada';
+  $('vtitle').textContent=t.artista;$('vcuenta').textContent=faltan(t.fecha);musica(t);galeria(t);$('del').textContent='Eliminar entrada';
   const box=$('pages');box.textContent='Abriendo el PDF…';
   const list=t.pdfs||[t.pdf],frag=document.createDocumentFragment();
   for(let n=0;n<list.length;n++){
@@ -173,7 +181,7 @@ async function open(t){
   if(current===t)box.replaceChildren(frag);
 }
 
-const home=()=>{$('mus').replaceChildren();current=null;$('view').hidden=true;$('home').hidden=false};
+const home=()=>{$('mus').replaceChildren();$('gal').replaceChildren();current=null;$('view').hidden=true;$('home').hidden=false};
 const closeForm=()=>{$('form').reset();$('form').hidden=true;$('add').hidden=false;file=null};
 $('back').onclick=home;$('cancel').onclick=closeForm;
 $('file').onchange=e=>{
@@ -285,6 +293,7 @@ function preventas(){
   $('plist').replaceChildren();
   leer().sort((a,b)=>a.cuando.localeCompare(b.cuando)).forEach(p=>{
     const c=el('div','pv'),ini=new Date(p.cuando);
+    if(p.foto){c.classList.add('confoto-pv');c.style.backgroundImage=`linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.85)),url("${p.foto}")`}
     c.append(el('span','art',p.artista),el('span','sub',ini.toLocaleString('es-CL',{dateStyle:'long',timeStyle:'short'})),el('span','cuenta',faltan(p.cuando.slice(0,10))||'Ya pasó'));
     const av=el('button','','🔔 Programar aviso'),del=el('button','','Eliminar');
     av.onclick=()=>{
@@ -295,7 +304,23 @@ function preventas(){
     const row=el('div','row');row.append(av,del);c.append(row);$('plist').append(c);
   });
 }
-$('pform').onsubmit=e=>{e.preventDefault();guardar([...leer(),{id:Date.now(),artista:$('part').value.trim(),cuando:$('pcuando').value}]);$('pform').reset()};
+$('pform').onsubmit=e=>{e.preventDefault();guardar([...leer(),{id:Date.now(),artista:$('part').value.trim(),cuando:$('pcuando').value}]);$('pform').reset();fotosPreventas()};
+const enCurso=new Set();
+function fotosPreventas(){
+  if(!navigator.onLine)return;
+  leer().filter(p=>p.foto===undefined&&!enCurso.has(p.id)).forEach(async p=>{
+    enCurso.add(p.id);
+    try{
+      const foto=await aTexto(await buscarFoto(p.artista));
+      guardar(leer().map(x=>x.id===p.id?{...x,foto}:x));
+    }catch(e){}
+    enCurso.delete(p.id);
+  });
+}
+window.addEventListener('online',fotosPreventas);
+const menu=on=>{$('menu').hidden=!on;$('abrir').setAttribute('aria-expanded',on)};
+$('abrir').onclick=()=>menu($('menu').hidden);
+document.addEventListener('click',e=>{if(!e.target.closest('#abrir')&&(!e.target.closest('#menu')||e.target.tagName==='BUTTON'))menu(false)});
 const tab=pre=>{$('home').classList.toggle('tab-pre',pre);$('pre').hidden=!pre;$('tpre').classList.toggle('main',pre);$('tent').classList.toggle('main',!pre)};
 $('tent').onclick=()=>tab(false);$('tpre').onclick=()=>tab(true);preventas();
 
@@ -309,6 +334,7 @@ $('exportar').onclick=async()=>{
   }catch(e){alert('No se pudo crear el respaldo.')}
 };
 $('importar').onchange=async e=>{
+  menu(false);
   const f=e.target.files[0];e.target.value='';if(!f)return;
   try{
     const d=JSON.parse(await f.text());
@@ -320,6 +346,40 @@ $('importar').onchange=async e=>{
     alert('Respaldo restaurado.');
   }catch(err){alert('No se pudo restaurar. Revisa que sea tu archivo de respaldo.')}
 };
+fotosPreventas();
+async function galeria(t){
+  const box=$('gal');box.textContent='Buscando información…';
+  const api=async(host,p)=>{
+    const r=await fetch(`https://${host}/w/api.php?`+new URLSearchParams({action:'query',format:'json',origin:'*',...p}));
+    if(!r.ok)throw new Error();
+    return Object.values((await r.json()).query?.pages||{}).sort((a,b)=>a.index-b.index);
+  };
+  const enlace=(txt,href)=>{const a=el('a','',txt);a.href=href;a.target='_blank';a.rel='noopener';return a};
+  try{
+    const [fotos,arts]=await Promise.all([
+      api('commons.wikimedia.org',{generator:'search',gsrnamespace:'6',gsrsearch:`"${t.artista}" filetype:bitmap`,gsrlimit:'30',prop:'imageinfo',iiprop:'url|extmetadata',iiurlwidth:'320'}),
+      api('es.wikipedia.org',{generator:'search',gsrsearch:t.artista+' música',gsrlimit:'1',prop:'extracts',explaintext:'1'})
+    ]);
+    if(current!==t)return;
+    const art=arts[0]&&nodia(arts[0].title).includes(nodia(t.artista))?arts[0]:null;
+    const datos=art?(art.extract||'').split(/(?<=\.)\s+|\n+/).filter(x=>/\bChile\b|Santiago de Chile|Viña del Mar|Lollapalooza Chile/.test(x)&&/concierto|gira|festival|show|present|actu|toc/i.test(x)).slice(0,5):[];
+    const imgs=fotos.filter(f=>f.imageinfo&&nodia(f.title).includes(nodia(t.artista)))
+      .sort((a,b)=>/chile|santiago/i.test(b.title)-/chile|santiago/i.test(a.title)).slice(0,5);
+    box.replaceChildren();
+    for(let i=0;i<5;i++){
+      const c=el('div','cuadro'),f=imgs[i]?.imageinfo[0];
+      if(f){
+        const img=el('img','');img.src=f.thumburl;img.alt='Foto de '+t.artista;img.loading='lazy';
+        const m=f.extmetadata||{},autor=new DOMParser().parseFromString(m.Artist?.value||'','text/html').body.textContent.trim();
+        c.append(img,enlace(`Foto: ${autor||'ver autor'} · ${m.LicenseShortName?.value||'licencia'}`,f.descriptionurl));
+      }else c.append(el('p','sub','Sin foto disponible'));
+      c.append(el('p','',datos[i]||'Sin más datos de conciertos en Chile.'));
+      box.append(c);
+    }
+    if(datos.length)box.append(enlace('Textos: Wikipedia (CC BY-SA)','https://es.wikipedia.org/?curid='+art.pageid));
+    box.append(enlace('Buscar más conciertos en Chile','https://www.google.com/search?q='+encodeURIComponent(t.artista+' conciertos en Chile')));
+  }catch(e){if(current===t)box.textContent='La galería necesita conexión a internet.'}
+}
 </script>
 </body>
 </html>
