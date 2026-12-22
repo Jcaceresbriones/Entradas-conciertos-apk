@@ -40,6 +40,8 @@ body{min-height:100vh}body::before{content:"";position:fixed;inset:0;z-index:-1;
 .confoto .info{flex:1;min-height:9rem;display:flex;flex-direction:column;justify-content:flex-end;background-size:cover;background-position:center 25%;color:#fff}.confoto .sub{color:#eee}
 #add{position:fixed;z-index:5;right:1rem;bottom:calc(1rem + env(safe-area-inset-bottom,0px));width:4rem;height:4rem;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:2.4rem;line-height:1;box-shadow:0 4px 14px #000a}
 #add[hidden]{display:none}#home{padding-bottom:5.5rem}
+a.add{text-decoration:none}.tab-pre #add,.tab-pre #form,.tab-pre #list,.tab-pre #msg{display:none!important}
+.pv{background:var(--card);border:1px solid var(--line);border-radius:.9rem;padding:1rem;margin-bottom:.7rem}.pv .sub{display:block}
 </style>
 </head>
 <body>
@@ -49,6 +51,12 @@ body{min-height:100vh}body::before{content:"";position:fixed;inset:0;z-index:-1;
 <main>
 <section id="home">
 <h1>Mis entradas</h1>
+<div class="row"><button id="tent" class="main">🎫 Entradas</button><button id="tpre">⏰ Preventas</button></div>
+<div id="pre" hidden>
+<form id="pform"><label>Artista<input id="part" required maxlength="80"></label><label>Fecha y hora de la preventa<input id="pcuando" type="datetime-local" required></label><button class="main">Guardar preventa</button></form>
+<div class="row"><a class="add" href="https://www.ticketmaster.cl" target="_blank" rel="noopener">Ticketmaster</a><a class="add" href="https://www.puntoticket.com" target="_blank" rel="noopener">PuntoTicket</a></div>
+<div id="plist"></div>
+</div>
 <p id="msg" role="status">Cargando tus entradas…</p>
 <label class="add main" id="add" title="Agregar PDF" aria-label="Agregar PDF" hidden>+<input type="file" id="file" accept="application/pdf,.pdf" multiple hidden></label>
 <form id="form" hidden>
@@ -60,7 +68,7 @@ body{min-height:100vh}body::before{content:"";position:fixed;inset:0;z-index:-1;
 <button type="button" id="cancel">Cancelar</button>
 </form>
 <div id="list"></div>
-<div class="row"><button id="huella">Activar huella</button></div>
+<div class="row"><button id="huella">Activar huella</button><button id="exportar">💾 Respaldar</button><label class="add">Restaurar<input type="file" id="importar" accept=".json,application/json" hidden></label></div>
 </section>
 <section id="view" hidden>
 <button id="back">Volver</button>
@@ -69,6 +77,7 @@ body{min-height:100vh}body::before{content:"";position:fixed;inset:0;z-index:-1;
 <div class="row"><button id="puerta" class="main">🚪 Modo puerta</button></div>
 <button id="salir" class="main" hidden>Salir del modo puerta</button>
 <div id="pages"></div>
+<div><h2>Escuchar</h2><div id="mus"></div></div>
 <label class="add main" style="margin:.5rem 0">➕ Agregar otro PDF<input type="file" id="mas" accept="application/pdf,.pdf" multiple hidden></label>
 <div class="row">
 <label style="width:100%">Hora del aviso<input id="hora" type="time" value="12:00"></label>
@@ -140,7 +149,7 @@ function render(){
 
 async function open(t){
   current=t;$('home').hidden=true;$('view').hidden=false;scrollTo(0,0);
-  $('vtitle').textContent=t.artista;$('vcuenta').textContent=faltan(t.fecha);$('del').textContent='Eliminar entrada';
+  $('vtitle').textContent=t.artista;$('vcuenta').textContent=faltan(t.fecha);musica(t);$('del').textContent='Eliminar entrada';
   const box=$('pages');box.textContent='Abriendo el PDF…';
   const list=t.pdfs||[t.pdf],frag=document.createDocumentFragment();
   for(let n=0;n<list.length;n++){
@@ -164,7 +173,7 @@ async function open(t){
   if(current===t)box.replaceChildren(frag);
 }
 
-const home=()=>{current=null;$('view').hidden=true;$('home').hidden=false};
+const home=()=>{$('mus').replaceChildren();current=null;$('view').hidden=true;$('home').hidden=false};
 const closeForm=()=>{$('form').reset();$('form').hidden=true;$('add').hidden=false;file=null};
 $('back').onclick=home;$('cancel').onclick=closeForm;
 $('file').onchange=e=>{
@@ -256,6 +265,61 @@ function puerta(on){
 $('puerta').onclick=()=>puerta(true);$('salir').onclick=()=>puerta(false);
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&$('view').classList.contains('puerta'))puerta(false)});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('view').classList.contains('puerta'))despierto()});
+const nodia=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+async function musica(t){
+  const box=$('mus');box.textContent='Buscando canciones…';
+  try{
+    const r=await fetch('https://itunes.apple.com/search?'+new URLSearchParams({term:t.artista,country:'CL',media:'music',entity:'song',attribute:'artistTerm',limit:'15'}));
+    const songs=(await r.json()).results.filter(x=>x.previewUrl&&nodia(x.artistName).includes(nodia(t.artista))).slice(0,5);
+    if(current!==t)return;
+    if(!songs.length){box.textContent='No encontré canciones de este artista.';return}
+    const au=el('audio','');au.controls=true;au.style.width='100%';au.src=songs[0].previewUrl;
+    box.replaceChildren(au);
+    songs.forEach(x=>{const b=el('button','','▶ '+x.trackName);b.style.cssText='width:100%;text-align:left;margin-top:.4rem';b.onclick=()=>{au.src=x.previewUrl;au.play()};box.append(b)});
+    const a=el('a','','Muestras de Apple Music: escuchar completo');a.href=songs[0].trackViewUrl;a.target='_blank';a.rel='noopener';a.style.color='#ffb21c';box.append(a);
+  }catch(e){if(current===t)box.textContent='La música necesita conexión a internet.'}
+}
+const leer=()=>{try{return JSON.parse(localStorage.getItem('preventas'))||[]}catch(e){return []}};
+const guardar=v=>{localStorage.setItem('preventas',JSON.stringify(v));preventas()};
+function preventas(){
+  $('plist').replaceChildren();
+  leer().sort((a,b)=>a.cuando.localeCompare(b.cuando)).forEach(p=>{
+    const c=el('div','pv'),ini=new Date(p.cuando);
+    c.append(el('span','art',p.artista),el('span','sub',ini.toLocaleString('es-CL',{dateStyle:'long',timeStyle:'short'})),el('span','cuenta',faltan(p.cuando.slice(0,10))||'Ya pasó'));
+    const av=el('button','','🔔 Programar aviso'),del=el('button','','Eliminar');
+    av.onclick=()=>{
+      const f=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,19).replace(/[-:]/g,'');
+      window.open('https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:'🎟️ Preventa: '+p.artista,dates:f(ini)+'/'+f(new Date(+ini+36e5))}),'_blank','noopener');
+    };
+    del.onclick=()=>{if(del.textContent!=='Sí, eliminar'){del.textContent='Sí, eliminar';return}guardar(leer().filter(x=>x.id!==p.id))};
+    const row=el('div','row');row.append(av,del);c.append(row);$('plist').append(c);
+  });
+}
+$('pform').onsubmit=e=>{e.preventDefault();guardar([...leer(),{id:Date.now(),artista:$('part').value.trim(),cuando:$('pcuando').value}]);$('pform').reset()};
+const tab=pre=>{$('home').classList.toggle('tab-pre',pre);$('pre').hidden=!pre;$('tpre').classList.toggle('main',pre);$('tent').classList.toggle('main',!pre)};
+$('tent').onclick=()=>tab(false);$('tpre').onclick=()=>tab(true);preventas();
+
+const aTexto=b=>b?new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(b)}):b;
+const aBlob=async u=>u?(await fetch(u)).blob():u;
+$('exportar').onclick=async()=>{
+  try{
+    const entradas=await Promise.all((await run('readonly',st=>st.getAll())).map(async t=>({id:t.id,artista:t.artista,fecha:t.fecha,lugar:t.lugar,pdfs:await Promise.all((t.pdfs||[t.pdf]).map(aTexto)),foto:await aTexto(t.foto)})));
+    const a=el('a','');a.href=URL.createObjectURL(new Blob([JSON.stringify({entradas,preventas:leer()})],{type:'application/json'}));
+    a.download='respaldo-mis-entradas.json';document.body.append(a);a.click();a.remove();
+  }catch(e){alert('No se pudo crear el respaldo.')}
+};
+$('importar').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    const d=JSON.parse(await f.text());
+    for(const t of d.entradas){
+      const x={...t,pdfs:await Promise.all(t.pdfs.map(aBlob)),foto:await aBlob(t.foto)};
+      await run('readwrite',st=>st.put(x));
+    }
+    const m=new Map([...leer(),...d.preventas].map(p=>[p.id,p]));guardar([...m.values()]);await load();
+    alert('Respaldo restaurado.');
+  }catch(err){alert('No se pudo restaurar. Revisa que sea tu archivo de respaldo.')}
+};
 </script>
 </body>
 </html>
