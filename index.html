@@ -8,12 +8,12 @@
 <meta name="theme-color" content="#0a0708">
 <link rel="icon" href="calavera-192.png">
 <style>
-@font-face{font-family:Rock;src:url(rock.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Rock;src:url(cinzel.woff2) format("woff2");font-display:swap}
 :root{--bg:#0a0708;--card:#1d1416;--ink:#f6ece4;--soft:#bfaaa2;--hot:#e0261b;--on:#fff;--line:#5a2a24;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,sans-serif}
 main{max-width:34rem;margin:auto;padding:1.2rem}
-h1,h2,.art,.dia{font-family:Rock,Impact,fantasy;line-height:1;margin:0}
+h1,h2,.art,.dia{font-family:Rock,Georgia,serif;line-height:1;margin:0}
 h1{font-size:3rem}h2{font-size:1.6rem;margin:1.6rem 0 .6rem}
 button,input,.add{font:inherit;border-radius:.6rem}
 button,.add{display:inline-block;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:.65rem 1rem;font-weight:600;cursor:pointer}
@@ -28,11 +28,15 @@ form{background:var(--card);padding:1rem;border-radius:1rem;display:grid;gap:.7r
 .row{display:flex;gap:.6rem;flex-wrap:wrap;margin:1rem 0}
 canvas{width:100%;background:#fff;border-radius:.6rem;margin-bottom:.6rem}
 :focus-visible{outline:3px solid var(--hot);outline-offset:2px}
-h1{font-size:3.4rem;color:#ffb21c;text-shadow:0 3px 0 #e0261b,0 0 18px #ff5a00;padding-bottom:.6rem;border-bottom:4px solid var(--hot)}
+h1{font-size:2.3rem;color:#ffb21c;text-shadow:0 3px 0 #e0261b,0 0 18px #ff5a00;padding-bottom:.6rem;border-bottom:4px solid var(--hot)}
 .dia{background:linear-gradient(#b5120c,#e0261b 55%,#ff7a00)}.t{border:1px solid var(--line)}
 .main{text-transform:uppercase;letter-spacing:.04em}
 body{min-height:100vh}body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(rgba(10,7,8,.55),rgba(10,7,8,.85)),url(fondo.jpg) center/cover #0a0708}html{background:#0a0708}body{background:transparent}
 #lock[hidden]{display:none!important}
+#view.puerta{position:fixed;inset:0;z-index:8;overflow:auto;background:#fff;color:#000;padding:.5rem}
+.puerta>:not(#pages):not(#salir),.puerta #pages button{display:none!important}
+#salir{width:100%;margin-bottom:.5rem}
+.cuenta{display:block;color:#ffb21c;font-weight:700}
 </style>
 </head>
 <body>
@@ -58,6 +62,9 @@ body{min-height:100vh}body::before{content:"";position:fixed;inset:0;z-index:-1;
 <section id="view" hidden>
 <button id="back">Volver</button>
 <h2 id="vtitle"></h2>
+<p id="vcuenta" class="cuenta"></p>
+<div class="row"><button id="puerta" class="main">🚪 Modo puerta</button><button id="setlist">🎵 Ver setlist</button></div>
+<button id="salir" class="main" hidden>Salir del modo puerta</button>
 <div id="pages"></div>
 <label class="add main" style="margin:.5rem 0">➕ Agregar otro PDF<input type="file" id="mas" accept="application/pdf,.pdf" multiple hidden></label>
 <div class="row">
@@ -76,6 +83,11 @@ let db,files,file,current,tickets=[];
 const say=t=>{$('msg').textContent=t;$('msg').hidden=!t};
 const el=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;return e};
 
+function faltan(fecha){
+  const h=new Date();h.setHours(12,0,0,0);
+  const n=Math.round((new Date(fecha+'T12:00')-h)/864e5);
+  return n<0?'':n===0?'🔥 ¡Es hoy!':n===1?'⏳ Es mañana':`⏳ Faltan ${n} días`;
+}
 function render(){
   const d=new Date(),today=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
   const next=tickets.filter(t=>t.fecha>=today).sort((a,b)=>a.fecha.localeCompare(b.fecha));
@@ -89,6 +101,7 @@ function render(){
       const b=el('button','t'+cls),day=el('span','dia',String(f.getDate())),info=el('span','info');
       day.append(el('small','',f.toLocaleDateString('es-CL',{month:'short',year:'2-digit'})));
       info.append(el('span','art',t.artista),el('span','sub',t.lugar||''));
+      const cuenta=faltan(t.fecha);if(cuenta){const k=el('span','cuenta',cuenta);info.append(k)}
       b.append(day,info);b.onclick=()=>open(t);$('list').append(b);
     });
   });
@@ -97,7 +110,7 @@ function render(){
 
 async function open(t){
   current=t;$('home').hidden=true;$('view').hidden=false;scrollTo(0,0);
-  $('vtitle').textContent=t.artista;$('del').textContent='Eliminar entrada';
+  $('vtitle').textContent=t.artista;$('vcuenta').textContent=faltan(t.fecha);$('del').textContent='Eliminar entrada';
   const box=$('pages');box.textContent='Abriendo el PDF…';
   const list=t.pdfs||[t.pdf],frag=document.createDocumentFragment();
   for(let n=0;n<list.length;n++){
@@ -192,8 +205,21 @@ label();
 let salida=0;
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden)salida=Date.now();
+  else if(db)render();
+  if(document.hidden)return;
   else if(localStorage.getItem('huella')&&salida&&Date.now()-salida>60000)lock(true);
 });
+let wake=null;
+const despierto=async()=>{try{wake=await navigator.wakeLock?.request('screen')}catch(e){}};
+function puerta(on){
+  $('view').classList.toggle('puerta',on);$('salir').hidden=!on;
+  if(on){despierto();document.documentElement.requestFullscreen?.().catch(()=>{})}
+  else{wake?.release().catch(()=>{});wake=null;if(document.fullscreenElement)document.exitFullscreen()}
+}
+$('puerta').onclick=()=>puerta(true);$('salir').onclick=()=>puerta(false);
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&$('view').classList.contains('puerta'))puerta(false)});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('view').classList.contains('puerta'))despierto()});
+$('setlist').onclick=()=>window.open('https://www.setlist.fm/search?query='+encodeURIComponent(current.artista),'_blank','noopener');
 </script>
 </body>
 </html>
