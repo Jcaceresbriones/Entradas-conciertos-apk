@@ -48,7 +48,7 @@ header{position:relative;display:flex;align-items:flex-start;gap:.6rem}header h1
 .confoto-pv{background-size:cover;background-position:center 25%;color:#fff;min-height:12rem}.confoto-pv .sub{color:#eee}
 #gal{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;align-items:start}
 .cuadro{background:var(--card);border:1px solid var(--line);border-radius:.8rem;padding:.5rem;font-size:.85rem;overflow-wrap:anywhere}
-.cuadro img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:.5rem;display:block}#gal a{color:#ffb21c;font-size:.75rem}#gal p{margin:.4rem 0 0}
+.cuadro img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:.5rem;display:block}#gal a{color:var(--ink);text-decoration:none}#gal p{margin:.4rem 0 0}
 </style>
 </head>
 <body>
@@ -84,7 +84,7 @@ header{position:relative;display:flex;align-items:flex-start;gap:.6rem}header h1
 <div class="row"><button id="puerta" class="main">🚪 Modo puerta</button></div>
 <button id="salir" class="main" hidden>Salir del modo puerta</button>
 <div id="pages"></div>
-<div><h2>En Chile</h2><div id="gal"></div></div>
+<div><h2>Noticias de la banda</h2><div id="gal"></div></div>
 <div><h2>Escuchar</h2><div id="mus"></div></div>
 <label class="add main" style="margin:.5rem 0">➕ Agregar otro PDF<input type="file" id="mas" accept="application/pdf,.pdf" multiple hidden></label>
 <div class="row">
@@ -348,37 +348,30 @@ $('importar').onchange=async e=>{
 };
 fotosPreventas();
 async function galeria(t){
-  const box=$('gal');box.textContent='Buscando información…';
-  const api=async(host,p)=>{
-    const r=await fetch(`https://${host}/w/api.php?`+new URLSearchParams({action:'query',format:'json',origin:'*',...p}));
-    if(!r.ok)throw new Error();
-    return Object.values((await r.json()).query?.pages||{}).sort((a,b)=>a.index-b.index);
-  };
-  const enlace=(txt,href)=>{const a=el('a','',txt);a.href=href;a.target='_blank';a.rel='noopener';return a};
-  try{
-    const [fotos,arts]=await Promise.all([
-      api('commons.wikimedia.org',{generator:'search',gsrnamespace:'6',gsrsearch:`"${t.artista}" filetype:bitmap`,gsrlimit:'30',prop:'imageinfo',iiprop:'url|extmetadata',iiurlwidth:'320'}),
-      api('es.wikipedia.org',{generator:'search',gsrsearch:t.artista+' música',gsrlimit:'1',prop:'extracts',explaintext:'1'})
-    ]);
-    if(current!==t)return;
-    const art=arts[0]&&nodia(arts[0].title).includes(nodia(t.artista))?arts[0]:null;
-    const datos=art?(art.extract||'').split(/(?<=\.)\s+|\n+/).filter(x=>/\bChile\b|Santiago de Chile|Viña del Mar|Lollapalooza Chile/.test(x)&&/concierto|gira|festival|show|present|actu|toc/i.test(x)).slice(0,5):[];
-    const imgs=fotos.filter(f=>f.imageinfo&&nodia(f.title).includes(nodia(t.artista)))
-      .sort((a,b)=>/chile|santiago/i.test(b.title)-/chile|santiago/i.test(a.title)).slice(0,5);
-    box.replaceChildren();
-    for(let i=0;i<5;i++){
-      const c=el('div','cuadro'),f=imgs[i]?.imageinfo[0];
-      if(f){
-        const img=el('img','');img.src=f.thumburl;img.alt='Foto de '+t.artista;img.loading='lazy';
-        const m=f.extmetadata||{},autor=new DOMParser().parseFromString(m.Artist?.value||'','text/html').body.textContent.trim();
-        c.append(img,enlace(`Foto: ${autor||'ver autor'} · ${m.LicenseShortName?.value||'licencia'}`,f.descriptionurl));
-      }else c.append(el('p','sub','Sin foto disponible'));
-      c.append(el('p','',datos[i]||'Sin más datos de conciertos en Chile.'));
-      box.append(c);
-    }
-    if(datos.length)box.append(enlace('Textos: Wikipedia (CC BY-SA)','https://es.wikipedia.org/?curid='+art.pageid));
-    box.append(enlace('Buscar más conciertos en Chile','https://www.google.com/search?q='+encodeURIComponent(t.artista+' conciertos en Chile')));
-  }catch(e){if(current===t)box.textContent='La galería necesita conexión a internet.'}
+  const box=$('gal');box.textContent='Buscando noticias…';
+  const medios=[['Sonar FM','https://sonarfm.cl/'],['Rock&Pop','https://www.rockandpop.cl/'],['Futuro','https://www.futuro.cl/']];
+  const texto=h=>new DOMParser().parseFromString(h||'','text/html').body.textContent.trim();
+  const enlace=(cls,href)=>{const a=el('a',cls);a.href=href;a.target='_blank';a.rel='noopener';return a};
+  const listas=await Promise.all(medios.map(async([medio,base])=>{
+    try{
+      const r=await fetch(base+'wp-json/wp/v2/posts?'+new URLSearchParams({search:t.artista,per_page:'15',_embed:'wp:featuredmedia'}));
+      return (await r.json()).map(p=>{
+        const m=p._embedded?.['wp:featuredmedia']?.[0];
+        return {medio,fecha:p.date,url:p.link,titulo:texto(p.title?.rendered),foto:m?.media_details?.sizes?.medium?.source_url||m?.source_url};
+      }).filter(n=>nodia(n.titulo).includes(nodia(t.artista)));
+    }catch(e){return []}
+  }));
+  if(current!==t)return;
+  const notas=listas.flat().sort((a,b)=>b.fecha.localeCompare(a.fecha)).slice(0,5);
+  box.replaceChildren();
+  notas.forEach(n=>{
+    const c=enlace('cuadro',n.url);
+    if(n.foto){const i=el('img','');i.src=n.foto;i.alt='';i.loading='lazy';i.onerror=()=>i.remove();c.append(i)}
+    c.append(el('p','',n.titulo),el('p','sub',`${n.medio} · ${new Date(n.fecha).toLocaleDateString('es-CL')}`));
+    box.append(c);
+  });
+  if(!notas.length)box.append(el('p','','No pude traer noticias. Búscalas en cada sitio:'));
+  if(notas.length<5)medios.forEach(([medio,base])=>{const a=enlace('cuadro',base+'?s='+encodeURIComponent(t.artista));a.textContent='Buscar en '+medio;box.append(a)});
 }
 </script>
 </body>
