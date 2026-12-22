@@ -37,6 +37,7 @@ body{min-height:100vh}body::before{content:"";position:fixed;inset:0;z-index:-1;
 .puerta>:not(#pages):not(#salir),.puerta #pages button{display:none!important}
 #salir{width:100%;margin-bottom:.5rem}
 .cuenta{display:block;color:#ffb21c;font-weight:700}
+.confoto .info{flex:1;min-height:9rem;display:flex;flex-direction:column;justify-content:flex-end;background-size:cover;background-position:center 25%;color:#fff}.confoto .sub{color:#eee}
 </style>
 </head>
 <body>
@@ -63,13 +64,14 @@ body{min-height:100vh}body::before{content:"";position:fixed;inset:0;z-index:-1;
 <button id="back">Volver</button>
 <h2 id="vtitle"></h2>
 <p id="vcuenta" class="cuenta"></p>
-<div class="row"><button id="puerta" class="main">🚪 Modo puerta</button><button id="setlist">🎵 Ver setlist</button></div>
+<div class="row"><button id="puerta" class="main">🚪 Modo puerta</button></div>
 <button id="salir" class="main" hidden>Salir del modo puerta</button>
 <div id="pages"></div>
 <label class="add main" style="margin:.5rem 0">➕ Agregar otro PDF<input type="file" id="mas" accept="application/pdf,.pdf" multiple hidden></label>
 <div class="row">
 <label style="width:100%">Hora del aviso<input id="hora" type="time" value="12:00"></label>
 <button id="alarma" class="main">🔔 Programar aviso</button>
+<label class="add">🖼️ Cambiar foto<input type="file" id="foto" accept="image/*" hidden></label>
 <button id="del">Eliminar entrada</button>
 </div>
 </section>
@@ -88,7 +90,32 @@ function faltan(fecha){
   const n=Math.round((new Date(fecha+'T12:00')-h)/864e5);
   return n<0?'':n===0?'🔥 ¡Es hoy!':n===1?'⏳ Es mañana':`⏳ Faltan ${n} días`;
 }
+let urls=[];
+const buscando=new Set();
+async function buscarFoto(nombre){
+  for(const q of [nombre+' banda',nombre+' cantante',nombre]){
+    const p=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'search',gsrsearch:q,gsrlimit:'1',prop:'pageimages',piprop:'thumbnail',pithumbsize:'640'});
+    const r=await fetch('https://es.wikipedia.org/w/api.php?'+p);
+    if(!r.ok)throw new Error();
+    const pg=Object.values((await r.json()).query?.pages||{})[0];
+    if(pg?.thumbnail){const i=await fetch(pg.thumbnail.source);if(!i.ok)throw new Error();return i.blob()}
+  }
+  return null;
+}
+async function ponerFoto(id,foto){
+  await run('readwrite',st=>{const r=st.get(id);r.onsuccess=()=>{if(r.result)st.put({...r.result,foto})};return r});
+  await load();
+}
+function completarFotos(){
+  if(!navigator.onLine)return;
+  tickets.filter(t=>t.foto===undefined&&!buscando.has(t.id)).forEach(async t=>{
+    buscando.add(t.id);
+    try{await ponerFoto(t.id,await buscarFoto(t.artista))}catch(e){}
+    buscando.delete(t.id);
+  });
+}
 function render(){
+  urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
   const d=new Date(),today=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
   const next=tickets.filter(t=>t.fecha>=today).sort((a,b)=>a.fecha.localeCompare(b.fecha));
   const past=tickets.filter(t=>t.fecha<today).sort((a,b)=>b.fecha.localeCompare(a.fecha));
@@ -102,6 +129,7 @@ function render(){
       day.append(el('small','',f.toLocaleDateString('es-CL',{month:'short',year:'2-digit'})));
       info.append(el('span','art',t.artista),el('span','sub',t.lugar||''));
       const cuenta=faltan(t.fecha);if(cuenta){const k=el('span','cuenta',cuenta);info.append(k)}
+      if(t.foto){const u=URL.createObjectURL(t.foto);urls.push(u);b.classList.add('confoto');info.style.backgroundImage=`linear-gradient(rgba(0,0,0,.2),rgba(0,0,0,.85)),url(${u})`}
       b.append(day,info);b.onclick=()=>open(t);$('list').append(b);
     });
   });
@@ -160,6 +188,11 @@ $('mas').onchange=e=>{
   const add=[...e.target.files];e.target.value='';
   if(add.length&&current)update(current,[...(current.pdfs||[current.pdf]),...add]);
 };
+$('foto').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';
+  if(f&&current)await ponerFoto(current.id,f);
+};
+window.addEventListener('online',()=>{if(db)completarFotos()});
 $('alarma').onclick=()=>{
   const t=current,ini=new Date(t.fecha+'T'+($('hora').value||'12:00'));
   const f=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,19).replace(/[-:]/g,'');
@@ -177,7 +210,9 @@ function run(mode,fn){return new Promise((ok,no)=>{
   const tx=db.transaction('entradas',mode),r=fn(tx.objectStore('entradas'));
   tx.oncomplete=()=>ok(r.result);tx.onabort=tx.onerror=()=>no(tx.error);
 })}
-async function load(){tickets=await run('readonly',st=>st.getAll());$('add').hidden=!$('form').hidden;render()}
+async function load(){tickets=await run('readonly',st=>st.getAll());$('add').hidden=!$('form').hidden;
+  if(current){const f=tickets.find(x=>x.id===current.id);if(f)current.foto=f.foto}
+  render();completarFotos()}
 const req=indexedDB.open('mis-entradas',1);
 req.onupgradeneeded=()=>req.result.createObjectStore('entradas',{keyPath:'id'});
 req.onsuccess=()=>{db=req.result;navigator.storage?.persist?.();load()};
@@ -219,7 +254,6 @@ function puerta(on){
 $('puerta').onclick=()=>puerta(true);$('salir').onclick=()=>puerta(false);
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&$('view').classList.contains('puerta'))puerta(false)});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('view').classList.contains('puerta'))despierto()});
-$('setlist').onclick=()=>window.open('https://www.setlist.fm/search?query='+encodeURIComponent(current.artista),'_blank','noopener');
 </script>
 </body>
 </html>
