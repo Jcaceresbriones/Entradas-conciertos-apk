@@ -5,16 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mis entradas</title>
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#21163a">
-<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#0a0708">
+<link rel="icon" href="calavera-192.png">
 <style>
-:root{--bg:#eeeaf4;--card:#fff;--ink:#21163a;--soft:#655b7d;--hot:#c4146c;--on:#fff;--line:#c9c1da;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171028;--card:#261c3f;--ink:#f3efff;--soft:#b3a8cf;--hot:#ff6ab0;--on:#21072f;--line:#4a3d6b;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#171028;--card:#261c3f;--ink:#f3efff;--soft:#b3a8cf;--hot:#ff6ab0;--on:#21072f;--line:#4a3d6b;color-scheme:dark}
+@font-face{font-family:Rock;src:url(rock.woff2) format("woff2");font-display:swap}
+:root{--bg:#0a0708;--card:#1d1416;--ink:#f6ece4;--soft:#bfaaa2;--hot:#e0261b;--on:#fff;--line:#5a2a24;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,sans-serif}
 main{max-width:34rem;margin:auto;padding:1.2rem}
-h1,h2,.art,.dia{font-family:"Big Shoulders Display",Impact,sans-serif;line-height:1;margin:0}
+h1,h2,.art,.dia{font-family:Rock,Impact,fantasy;line-height:1;margin:0}
 h1{font-size:3rem}h2{font-size:1.6rem;margin:1.6rem 0 .6rem}
 button,input,.add{font:inherit;border-radius:.6rem}
 button,.add{display:inline-block;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:.65rem 1rem;font-weight:600;cursor:pointer}
@@ -29,6 +28,10 @@ form{background:var(--card);padding:1rem;border-radius:1rem;display:grid;gap:.7r
 .row{display:flex;gap:.6rem;flex-wrap:wrap;margin:1rem 0}
 canvas{width:100%;background:#fff;border-radius:.6rem;margin-bottom:.6rem}
 :focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+h1{font-size:3.4rem;color:#ffb21c;text-shadow:0 3px 0 #e0261b,0 0 18px #ff5a00;padding-bottom:.6rem;border-bottom:4px solid var(--hot)}
+.dia{background:linear-gradient(#b5120c,#e0261b 55%,#ff7a00)}.t{border:1px solid var(--line)}
+.main{text-transform:uppercase;letter-spacing:.04em}
+body{min-height:100vh}body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(rgba(10,7,8,.55),rgba(10,7,8,.85)),url(fondo.jpg) center/cover #0a0708}html{background:#0a0708}body{background:transparent}
 </style>
 </head>
 <body>
@@ -52,6 +55,8 @@ canvas{width:100%;background:#fff;border-radius:.6rem;margin-bottom:.6rem}
 <h2 id="vtitle"></h2>
 <div id="pages"></div>
 <div class="row">
+<label style="width:100%">Hora del aviso<input id="hora" type="time" value="12:00"></label>
+<button id="alarma" class="main">🔔 Programar aviso</button>
 <button id="del">Eliminar entrada</button>
 </div>
 </section>
@@ -117,6 +122,12 @@ $('form').onsubmit=async e=>{
     closeForm();
   }catch(err){say('No se guardó la entrada: '+err.message)}
   $('save').disabled=false;$('save').textContent='Guardar entrada';
+};
+$('alarma').onclick=()=>{
+  const t=current,ini=new Date(t.fecha+'T'+($('hora').value||'12:00'));
+  const f=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,19).replace(/[-:]/g,'');
+  const q=new URLSearchParams({action:'TEMPLATE',text:'🤘 Concierto: '+t.artista,dates:f(ini)+'/'+f(new Date(+ini+36e5)),location:t.lugar||'',details:'Revisa tu entrada en la app Mis entradas.'});
+  window.open('https://calendar.google.com/calendar/render?'+q,'_blank','noopener');
 };
 $('del').onclick=async()=>{
   if($('del').textContent!=='Sí, eliminar'){$('del').textContent='Sí, eliminar';return}
