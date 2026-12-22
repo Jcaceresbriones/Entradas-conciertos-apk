@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mis entradas</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#21163a">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#eeeaf4;--card:#fff;--ink:#21163a;--soft:#655b7d;--hot:#c4146c;--on:#fff;--line:#c9c1da;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171028;--card:#261c3f;--ink:#f3efff;--soft:#b3a8cf;--hot:#ff6ab0;--on:#21072f;--line:#4a3d6b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#171028;--card:#261c3f;--ink:#f3efff;--soft:#b3a8cf;--hot:#ff6ab0;--on:#21072f;--line:#4a3d6b;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,sans-serif}
+main{max-width:34rem;margin:auto;padding:1.2rem}
+h1,h2,.art,.dia{font-family:"Big Shoulders Display",Impact,sans-serif;line-height:1;margin:0}
+h1{font-size:3rem}h2{font-size:1.6rem;margin:1.6rem 0 .6rem}
+button,input,.add{font:inherit;border-radius:.6rem}
+button,.add{display:inline-block;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:.65rem 1rem;font-weight:600;cursor:pointer}
+.main{background:var(--hot);color:var(--on);border-color:var(--hot)}
+input{width:100%;padding:.65rem;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+form{background:var(--card);padding:1rem;border-radius:1rem;display:grid;gap:.7rem;margin-top:1rem}
+.t{display:flex;width:100%;padding:0;text-align:left;margin-bottom:.7rem;border:0;border-radius:.9rem;overflow:hidden}
+.dia{width:5.2rem;flex:none;display:grid;place-content:center;text-align:center;font-size:2.2rem;background:var(--hot);color:var(--on);border-right:4px dotted var(--bg)}
+.dia small{font-size:1rem}.info{padding:.8rem 1rem;min-width:0;overflow-wrap:anywhere}
+.art{display:block;font-size:1.7rem}.sub{color:var(--soft);font-weight:400}
+.past .dia{background:var(--line);color:var(--ink)}
+.row{display:flex;gap:.6rem;flex-wrap:wrap;margin:1rem 0}
+canvas{width:100%;background:#fff;border-radius:.6rem;margin-bottom:.6rem}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<section id="home">
+<h1>Mis entradas</h1>
+<p id="msg" role="status">Cargando tus entradas…</p>
+<label class="add main" id="add" hidden>Agregar PDF<input type="file" id="file" accept="application/pdf,.pdf" hidden></label>
+<form id="form" hidden>
+<strong id="fname"></strong>
+<label>Artista o evento<input id="artista" required maxlength="80"></label>
+<label>Fecha<input id="fecha" type="date" required></label>
+<label>Lugar (opcional)<input id="lugar" maxlength="80"></label>
+<button class="main" id="save">Guardar entrada</button>
+<button type="button" id="cancel">Cancelar</button>
+</form>
+<div id="list"></div>
+</section>
+<section id="view" hidden>
+<button id="back">Volver</button>
+<h2 id="vtitle"></h2>
+<div id="pages"></div>
+<div class="row">
+<button id="del">Eliminar entrada</button>
+</div>
+</section>
+</main>
+<script src="pdf.min.js"></script>
+<script src="pdf.worker.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let db,file,current,tickets=[];
+const say=t=>{$('msg').textContent=t;$('msg').hidden=!t};
+const el=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;return e};
+
+function render(){
+  const d=new Date(),today=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+  const next=tickets.filter(t=>t.fecha>=today).sort((a,b)=>a.fecha.localeCompare(b.fecha));
+  const past=tickets.filter(t=>t.fecha<today).sort((a,b)=>b.fecha.localeCompare(a.fecha));
+  $('list').replaceChildren();
+  [['Próximos',next,''],['Pasados',past,' past']].forEach(([name,items,cls])=>{
+    if(!items.length)return;
+    $('list').append(el('h2','',name));
+    items.forEach(t=>{
+      const f=new Date(t.fecha+'T12:00');
+      const b=el('button','t'+cls),day=el('span','dia',String(f.getDate())),info=el('span','info');
+      day.append(el('small','',f.toLocaleDateString('es-CL',{month:'short',year:'2-digit'})));
+      info.append(el('span','art',t.artista),el('span','sub',t.lugar||''));
+      b.append(day,info);b.onclick=()=>open(t);$('list').append(b);
+    });
+  });
+  say(tickets.length?'':'Todavía no hay entradas. Agrega el PDF de tu próximo concierto.');
+}
+
+async function open(t){
+  current=t;$('home').hidden=true;$('view').hidden=false;scrollTo(0,0);
+  $('vtitle').textContent=t.artista;$('del').textContent='Eliminar entrada';
+  const box=$('pages');box.textContent='Abriendo el PDF…';
+  try{
+    const pdf=await pdfjsLib.getDocument({data:await t.pdf.arrayBuffer()}).promise;
+    const frag=document.createDocumentFragment();
+    for(let i=1;i<=pdf.numPages;i++){
+      const p=await pdf.getPage(i),v=p.getViewport({scale:1});
+      const vp=p.getViewport({scale:Math.min(3,1500/v.width)}),c=el('canvas','');
+      c.width=vp.width;c.height=vp.height;
+      await p.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+      frag.append(c);
+    }
+    if(current===t)box.replaceChildren(frag);
+  }catch(e){if(current===t)box.textContent='No se pudo abrir el PDF. Comprueba que el archivo no tenga contraseña.'}
+}
+
+const home=()=>{current=null;$('view').hidden=true;$('home').hidden=false};
+const closeForm=()=>{$('form').reset();$('form').hidden=true;$('add').hidden=false;file=null};
+$('back').onclick=home;$('cancel').onclick=closeForm;
+$('file').onchange=e=>{
+  file=e.target.files[0];e.target.value='';if(!file)return;
+  $('fname').textContent=file.name;$('artista').value=file.name.replace(/\.pdf$/i,'').replace(/[_-]+/g,' ').slice(0,80);
+  $('form').hidden=false;$('add').hidden=true;
+};
+$('form').onsubmit=async e=>{
+  e.preventDefault();$('save').disabled=true;$('save').textContent='Guardando…';
+  try{
+    await run('readwrite',st=>st.put({id:Date.now(),artista:$('artista').value.trim(),fecha:$('fecha').value,lugar:$('lugar').value.trim(),pdf:file}));
+    await load();
+    closeForm();
+  }catch(err){say('No se guardó la entrada: '+err.message)}
+  $('save').disabled=false;$('save').textContent='Guardar entrada';
+};
+$('del').onclick=async()=>{
+  if($('del').textContent!=='Sí, eliminar'){$('del').textContent='Sí, eliminar';return}
+  const t=current;
+  try{await run('readwrite',st=>st.delete(t.id));home();await load()}
+  catch(e){$('del').textContent='No se pudo eliminar. Reintentar'}
+};
+
+function run(mode,fn){return new Promise((ok,no)=>{
+  const tx=db.transaction('entradas',mode),r=fn(tx.objectStore('entradas'));
+  tx.oncomplete=()=>ok(r.result);tx.onabort=tx.onerror=()=>no(tx.error);
+})}
+async function load(){tickets=await run('readonly',st=>st.getAll());$('add').hidden=!$('form').hidden;render()}
+const req=indexedDB.open('mis-entradas',1);
+req.onupgradeneeded=()=>req.result.createObjectStore('entradas',{keyPath:'id'});
+req.onsuccess=()=>{db=req.result;navigator.storage?.persist?.();load()};
+req.onerror=()=>say('No se puede guardar en este navegador. Ábrela en Chrome, fuera del modo incógnito.');
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
