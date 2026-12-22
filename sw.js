@@ -1,4 +1,4 @@
-const C='entradas-v7';
+const C='entradas-v8';
 const F=['./','index.html','manifest.json','pdf.min.js','pdf.worker.min.js','calavera-192.png','calavera-512.png','rock.woff2','fondo.jpg'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('fetch',e=>e.respondWith(caches.match(e.request,{ignoreSearch:true}).then(r=>r||fetch(e.request))));

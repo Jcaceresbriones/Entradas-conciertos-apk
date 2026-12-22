@@ -39,7 +39,7 @@ body{min-height:100vh}body::before{content:"";position:fixed;inset:0;z-index:-1;
 <section id="home">
 <h1>Mis entradas</h1>
 <p id="msg" role="status">Cargando tus entradas…</p>
-<label class="add main" id="add" hidden>Agregar PDF<input type="file" id="file" accept="application/pdf,.pdf" hidden></label>
+<label class="add main" id="add" hidden>Agregar PDF<input type="file" id="file" accept="application/pdf,.pdf" multiple hidden></label>
 <form id="form" hidden>
 <strong id="fname"></strong>
 <label>Artista o evento<input id="artista" required maxlength="80"></label>
@@ -54,6 +54,7 @@ body{min-height:100vh}body::before{content:"";position:fixed;inset:0;z-index:-1;
 <button id="back">Volver</button>
 <h2 id="vtitle"></h2>
 <div id="pages"></div>
+<label class="add main" style="margin:.5rem 0">➕ Agregar otro PDF<input type="file" id="mas" accept="application/pdf,.pdf" multiple hidden></label>
 <div class="row">
 <label style="width:100%">Hora del aviso<input id="hora" type="time" value="12:00"></label>
 <button id="alarma" class="main">🔔 Programar aviso</button>
@@ -65,7 +66,7 @@ body{min-height:100vh}body::before{content:"";position:fixed;inset:0;z-index:-1;
 <script src="pdf.worker.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-let db,file,current,tickets=[];
+let db,files,file,current,tickets=[];
 const say=t=>{$('msg').textContent=t;$('msg').hidden=!t};
 const el=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;return e};
 
@@ -92,18 +93,26 @@ async function open(t){
   current=t;$('home').hidden=true;$('view').hidden=false;scrollTo(0,0);
   $('vtitle').textContent=t.artista;$('del').textContent='Eliminar entrada';
   const box=$('pages');box.textContent='Abriendo el PDF…';
-  try{
-    const pdf=await pdfjsLib.getDocument({data:await t.pdf.arrayBuffer()}).promise;
-    const frag=document.createDocumentFragment();
-    for(let i=1;i<=pdf.numPages;i++){
-      const p=await pdf.getPage(i),v=p.getViewport({scale:1});
-      const vp=p.getViewport({scale:Math.min(3,1500/v.width)}),c=el('canvas','');
-      c.width=vp.width;c.height=vp.height;
-      await p.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
-      frag.append(c);
+  const list=t.pdfs||[t.pdf],frag=document.createDocumentFragment();
+  for(let n=0;n<list.length;n++){
+    if(list.length>1){
+      frag.append(el('h2','',`Archivo ${n+1} de ${list.length}`));
+      const q=el('button','','Quitar este archivo');q.style.marginBottom='.6rem';
+      q.onclick=()=>{if(q.textContent!=='Sí, quitar'){q.textContent='Sí, quitar';return}update(t,list.filter((_,i)=>i!==n))};
+      frag.append(q);
     }
-    if(current===t)box.replaceChildren(frag);
-  }catch(e){if(current===t)box.textContent='No se pudo abrir el PDF. Comprueba que el archivo no tenga contraseña.'}
+    try{
+      const pdf=await pdfjsLib.getDocument({data:await list[n].arrayBuffer()}).promise;
+      for(let i=1;i<=pdf.numPages;i++){
+        const p=await pdf.getPage(i),v=p.getViewport({scale:1});
+        const vp=p.getViewport({scale:Math.min(3,1500/v.width)}),c=el('canvas','');
+        c.width=vp.width;c.height=vp.height;
+        await p.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+        frag.append(c);
+      }
+    }catch(e){frag.append(el('p','','No se pudo abrir este PDF. Comprueba que no tenga contraseña.'))}
+  }
+  if(current===t)box.replaceChildren(frag);
 }
 
 const home=()=>{current=null;$('view').hidden=true;$('home').hidden=false};
@@ -111,17 +120,26 @@ const closeForm=()=>{$('form').reset();$('form').hidden=true;$('add').hidden=fal
 $('back').onclick=home;$('cancel').onclick=closeForm;
 $('file').onchange=e=>{
   file=e.target.files[0];e.target.value='';if(!file)return;
-  $('fname').textContent=file.name;$('artista').value=file.name.replace(/\.pdf$/i,'').replace(/[_-]+/g,' ').slice(0,80);
+  files=[...e.target.files];$('fname').textContent=files.map(x=>x.name).join(', ');$('artista').value=file.name.replace(/\.pdf$/i,'').replace(/[_-]+/g,' ').slice(0,80);
   $('form').hidden=false;$('add').hidden=true;
 };
 $('form').onsubmit=async e=>{
   e.preventDefault();$('save').disabled=true;$('save').textContent='Guardando…';
   try{
-    await run('readwrite',st=>st.put({id:Date.now(),artista:$('artista').value.trim(),fecha:$('fecha').value,lugar:$('lugar').value.trim(),pdf:file}));
+    await run('readwrite',st=>st.put({id:Date.now(),artista:$('artista').value.trim(),fecha:$('fecha').value,lugar:$('lugar').value.trim(),pdfs:files}));
     await load();
     closeForm();
   }catch(err){say('No se guardó la entrada: '+err.message)}
   $('save').disabled=false;$('save').textContent='Guardar entrada';
+};
+async function update(t,pdfs){
+  const nuevo={...t,pdfs};delete nuevo.pdf;
+  try{await run('readwrite',st=>st.put(nuevo));await load();if(current===t)open(nuevo)}
+  catch(e){$('pages').prepend(el('p','','No se pudo guardar el cambio.'))}
+}
+$('mas').onchange=e=>{
+  const add=[...e.target.files];e.target.value='';
+  if(add.length&&current)update(current,[...(current.pdfs||[current.pdf]),...add]);
 };
 $('alarma').onclick=()=>{
   const t=current,ini=new Date(t.fecha+'T'+($('hora').value||'12:00'));
