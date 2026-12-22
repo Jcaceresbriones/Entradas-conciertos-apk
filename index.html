@@ -32,9 +32,13 @@ h1{font-size:3.4rem;color:#ffb21c;text-shadow:0 3px 0 #e0261b,0 0 18px #ff5a00;p
 .dia{background:linear-gradient(#b5120c,#e0261b 55%,#ff7a00)}.t{border:1px solid var(--line)}
 .main{text-transform:uppercase;letter-spacing:.04em}
 body{min-height:100vh}body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(rgba(10,7,8,.55),rgba(10,7,8,.85)),url(fondo.jpg) center/cover #0a0708}html{background:#0a0708}body{background:transparent}
+#lock[hidden]{display:none!important}
 </style>
 </head>
 <body>
+<section id="lock" hidden style="position:fixed;inset:0;z-index:9;background:#0a0708;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1rem;padding:1.5rem">
+<h1>Mis entradas</h1><button id="unlock" class="main">Entrar con huella</button><p id="lmsg" role="status"></p>
+</section>
 <main>
 <section id="home">
 <h1>Mis entradas</h1>
@@ -49,6 +53,7 @@ body{min-height:100vh}body::before{content:"";position:fixed;inset:0;z-index:-1;
 <button type="button" id="cancel">Cancelar</button>
 </form>
 <div id="list"></div>
+<div class="row"><button id="huella">Activar huella</button></div>
 </section>
 <section id="view" hidden>
 <button id="back">Volver</button>
@@ -65,6 +70,7 @@ body{min-height:100vh}body::before{content:"";position:fixed;inset:0;z-index:-1;
 <script src="pdf.min.js"></script>
 <script src="pdf.worker.min.js"></script>
 <script>
+if(localStorage.getItem('huella')){document.getElementById('lock').hidden=false;document.querySelector('main').hidden=true}
 const $=id=>document.getElementById(id);
 let db,files,file,current,tickets=[];
 const say=t=>{$('msg').textContent=t;$('msg').hidden=!t};
@@ -164,6 +170,30 @@ req.onupgradeneeded=()=>req.result.createObjectStore('entradas',{keyPath:'id'});
 req.onsuccess=()=>{db=req.result;navigator.storage?.persist?.();load()};
 req.onerror=()=>say('No se puede guardar en este navegador. Ábrela en Chrome, fuera del modo incógnito.');
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+const rnd=()=>crypto.getRandomValues(new Uint8Array(32));
+const lock=on=>{$('lock').hidden=!on;document.querySelector('main').hidden=on;$('lmsg').textContent=''};
+const label=()=>$('huella').textContent=localStorage.getItem('huella')?'Desactivar huella':'Activar huella';
+async function verify(){
+  const id=Uint8Array.from(atob(localStorage.getItem('huella')),c=>c.charCodeAt(0));
+  await navigator.credentials.get({publicKey:{challenge:rnd(),allowCredentials:[{type:'public-key',id,transports:['internal']}],userVerification:'required'}});
+}
+$('unlock').onclick=async()=>{try{await verify();lock(false)}catch(e){$('lmsg').textContent='No se pudo verificar. Intenta de nuevo.'}};
+$('huella').onclick=async()=>{
+  try{
+    if(localStorage.getItem('huella')){await verify();localStorage.removeItem('huella')}
+    else{
+      const c=await navigator.credentials.create({publicKey:{challenge:rnd(),rp:{name:'Mis entradas'},user:{id:rnd(),name:'mis-entradas',displayName:'Mis entradas'},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'discouraged'}}});
+      localStorage.setItem('huella',btoa(String.fromCharCode(...new Uint8Array(c.rawId))));
+    }
+    label();
+  }catch(e){alert('No se pudo cambiar el bloqueo. Revisa que tu teléfono tenga huella o bloqueo de pantalla.')}
+};
+label();
+let salida=0;
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)salida=Date.now();
+  else if(localStorage.getItem('huella')&&salida&&Date.now()-salida>60000)lock(true);
+});
 </script>
 </body>
 </html>
