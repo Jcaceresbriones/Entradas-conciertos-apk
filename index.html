@@ -51,6 +51,7 @@ header{position:relative;display:flex;align-items:flex-start;gap:.6rem}header h1
 .cuadro img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:.5rem;display:block}#gal a{color:var(--ink);text-decoration:none}#gal p{margin:.4rem 0 0}
 #alerta{position:fixed;inset:auto 1rem 1rem;z-index:20;background:var(--card);border:3px solid var(--hot);border-radius:1rem;padding:1rem;text-align:center;font-weight:700}#alerta[hidden]{display:none}
 #precios .pv .sub{display:block}
+.pista{display:flex;gap:.4rem;margin-bottom:.4rem}.pista button{flex:1;display:flex;gap:.7rem;align-items:center;text-align:left;padding:.4rem;min-width:0}.pista img{width:3rem;height:3rem;border-radius:.4rem}.pista small{display:block}
 </style>
 </head>
 <body>
@@ -61,19 +62,15 @@ header{position:relative;display:flex;align-items:flex-start;gap:.6rem}header h1
 <main>
 <section id="home">
 <header><h1>Mis entradas</h1><button id="abrir" aria-label="Menú" aria-expanded="false">☰</button><div id="menu" hidden><button id="huella">Activar huella</button><button id="exportar">💾 Respaldar</button><label class="add">Restaurar<input type="file" id="importar" accept=".json,application/json" hidden></label></div></header>
-<div class="row"><button id="tent" class="main">🎫 Entradas</button><button id="tpre">⏰ Preventas</button><button id="tprecio">💲 Precios</button></div>
-<div id="precios" hidden>
+<div class="row"><button id="tent" class="main">🎫 Entradas</button><button id="tpre">💲 Preventas</button><button id="tplay">🎧 Playlist</button><button id="tradio">📻 Radios</button></div>
+<div id="pre" hidden>
 <input id="buscar" type="search" placeholder="Buscar artista">
 <div class="row"><a class="add" id="bpt" href="https://www.puntoticket.com" target="_blank" rel="noopener">Buscar en PuntoTicket</a><a class="add" id="btm" href="https://www.ticketmaster.cl" target="_blank" rel="noopener">Buscar en Ticketmaster</a></div>
-<form id="fprecio"><label>Artista<input id="xart" required maxlength="80"></label><label>Fecha del concierto<input id="xfecha" type="date"></label><label>Precios<input id="xval" maxlength="200" placeholder="Cancha $…, Platea $…"></label><label>Inicio de la preventa<input id="xpre" type="datetime-local"></label><button class="main">Guardar</button></form>
-<div class="row"><button id="probar">🎸 Probar alarma</button></div>
-<div id="lprecios"></div>
-</div>
-<div id="pre" hidden>
-<form id="pform"><label>Artista<input id="part" required maxlength="80"></label><label>Fecha y hora de la preventa<input id="pcuando" type="datetime-local" required></label><button class="main">Guardar preventa</button></form>
-<div class="row"><a class="add" href="https://www.ticketmaster.cl" target="_blank" rel="noopener">Ticketmaster</a><a class="add" href="https://www.puntoticket.com" target="_blank" rel="noopener">PuntoTicket</a></div>
+<form id="pform"><label>Artista<input id="part" required maxlength="80"></label><label>Fecha del concierto<input id="xfecha" type="date"></label><label>Precios<input id="xval" maxlength="200" placeholder="Cancha $…, Platea $…"></label><label>Inicio de la preventa<input id="pcuando" type="datetime-local"></label><button class="main">Guardar</button></form>
 <div id="plist"></div>
 </div>
+<div id="radio" hidden><h2>Radios de rock</h2><audio id="rau" controls style="width:100%"></audio><p id="restado" role="status"></p><div id="rlistas"></div></div>
+<div id="play" hidden><h2>Rock más escuchado</h2><audio id="pau" controls style="width:100%"></audio><p id="pestado"></p><div id="plistas"></div></div>
 <p id="msg" role="status">Cargando tus entradas…</p>
 <label class="add main" id="add" title="Agregar PDF" aria-label="Agregar PDF" hidden>+<input type="file" id="file" accept="application/pdf,.pdf" multiple hidden></label>
 <form id="form" hidden>
@@ -300,21 +297,31 @@ async function musica(t){
 const leer=()=>{try{return JSON.parse(localStorage.getItem('preventas'))||[]}catch(e){return []}};
 const guardar=v=>{localStorage.setItem('preventas',JSON.stringify(v));preventas()};
 function preventas(){
-  $('plist').replaceChildren();
-  leer().sort((a,b)=>a.cuando.localeCompare(b.cuando)).forEach(p=>{
-    const c=el('div','pv'),ini=new Date(p.cuando);
+  const q=nodia($('buscar').value);$('plist').replaceChildren();
+  leer().filter(p=>nodia(p.artista).includes(q)).sort((a,b)=>(a.cuando||'9').localeCompare(b.cuando||'9')).forEach(p=>{
+    const c=el('div','pv');
     if(p.foto){c.classList.add('confoto-pv');c.style.backgroundImage=`linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.85)),url("${p.foto}")`}
-    c.append(el('span','art',p.artista),el('span','sub',ini.toLocaleString('es-CL',{dateStyle:'long',timeStyle:'short'})),el('span','cuenta',faltan(p.cuando.slice(0,10))||'Ya pasó'));
-    const av=el('button','','🔔 Programar aviso'),del=el('button','','Eliminar');
-    av.onclick=()=>{
-      const f=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,19).replace(/[-:]/g,'');
-      window.open('https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:'🎟️ Preventa: '+p.artista,dates:f(ini)+'/'+f(new Date(+ini+36e5))}),'_blank','noopener');
-    };
+    c.append(el('span','art',p.artista));
+    if(p.fecha)c.append(el('span','sub','Concierto: '+new Date(p.fecha+'T12:00').toLocaleDateString('es-CL',{dateStyle:'long'})));
+    if(p.valores)c.append(el('span','sub','Precios: '+p.valores));
+    const row=el('div','row');
+    if(p.cuando){
+      const ini=new Date(p.cuando);
+      c.append(el('span','sub','Preventa: '+ini.toLocaleString('es-CL',{dateStyle:'long',timeStyle:'short'})));
+      const k=el('span','cuenta reloj',resta(p.cuando));k.dataset.c=p.cuando;c.append(k);
+      const av=el('button','','📅 Aviso en calendario');
+      av.onclick=()=>{
+        const f=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,19).replace(/[-:]/g,'');
+        window.open('https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:'🎟️ Preventa: '+p.artista,dates:f(ini)+'/'+f(new Date(+ini+36e5))}),'_blank','noopener');
+      };
+      row.append(av);
+    }
+    const del=el('button','','Eliminar');
     del.onclick=()=>{if(del.textContent!=='Sí, eliminar'){del.textContent='Sí, eliminar';return}guardar(leer().filter(x=>x.id!==p.id))};
-    const row=el('div','row');row.append(av,del);c.append(row);$('plist').append(c);
+    row.append(del);c.append(row);$('plist').append(c);
   });
 }
-$('pform').onsubmit=e=>{e.preventDefault();guardar([...leer(),{id:Date.now(),artista:$('part').value.trim(),cuando:$('pcuando').value}]);$('pform').reset();fotosPreventas()};
+$('pform').onsubmit=e=>{e.preventDefault();guardar([...leer(),{id:Date.now(),artista:$('part').value.trim(),fecha:$('xfecha').value,valores:$('xval').value.trim(),cuando:$('pcuando').value}]);$('pform').reset();fotosPreventas()};
 const enCurso=new Set();
 function fotosPreventas(){
   if(!navigator.onLine)return;
@@ -331,15 +338,14 @@ window.addEventListener('online',fotosPreventas);
 const menu=on=>{$('menu').hidden=!on;$('abrir').setAttribute('aria-expanded',on)};
 $('abrir').onclick=()=>menu($('menu').hidden);
 document.addEventListener('click',e=>{if(!e.target.closest('#abrir')&&(!e.target.closest('#menu')||e.target.tagName==='BUTTON'))menu(false)});
-const tab=v=>{$('home').classList.toggle('tab-pre',v!=='tent');$('pre').hidden=v!=='tpre';$('precios').hidden=v!=='tprecio';['tent','tpre','tprecio'].forEach(x=>$(x).classList.toggle('main',x===v))};
-['tent','tpre','tprecio'].forEach(x=>$(x).onclick=()=>tab(x));preventas();
-
+const tab=v=>{$('home').classList.toggle('tab-pre',v!=='tent');$('pre').hidden=v!=='tpre';$('play').hidden=v!=='tplay';$('radio').hidden=v!=='tradio';if(v==='tradio')radios();['tent','tpre','tplay','tradio'].forEach(x=>$(x).classList.toggle('main',x===v));if(v==='tplay')playlist();else $('pau').pause()};
+['tent','tpre','tplay','tradio'].forEach(x=>$(x).onclick=()=>tab(x));
 const aTexto=b=>b?new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(b)}):b;
 const aBlob=async u=>u?(await fetch(u)).blob():u;
 $('exportar').onclick=async()=>{
   try{
     const entradas=await Promise.all((await run('readonly',st=>st.getAll())).map(async t=>({id:t.id,artista:t.artista,fecha:t.fecha,lugar:t.lugar,pdfs:await Promise.all((t.pdfs||[t.pdf]).map(aTexto)),foto:await aTexto(t.foto)})));
-    const a=el('a','');a.href=URL.createObjectURL(new Blob([JSON.stringify({entradas,preventas:leer(),precios:lp()})],{type:'application/json'}));
+    const a=el('a','');a.href=URL.createObjectURL(new Blob([JSON.stringify({entradas,preventas:leer()})],{type:'application/json'}));
     a.download='respaldo-mis-entradas.json';document.body.append(a);a.click();a.remove();
   }catch(e){alert('No se pudo crear el respaldo.')}
 };
@@ -352,7 +358,7 @@ $('importar').onchange=async e=>{
       const x={...t,pdfs:await Promise.all(t.pdfs.map(aBlob)),foto:await aBlob(t.foto)};
       await run('readwrite',st=>st.put(x));
     }
-    const m=new Map([...leer(),...d.preventas].map(p=>[p.id,p]));guardar([...m.values()]);gp([...new Map([...lp(),...(d.precios||[])].map(p=>[p.id,p])).values()]);await load();
+    const m=new Map([...leer(),...d.preventas,...(d.precios||[]).map(p=>({...p,cuando:p.preventa}))].map(p=>[p.id,p]));guardar([...m.values()]);await load();
     alert('Respaldo restaurado.');
   }catch(err){alert('No se pudo restaurar. Revisa que sea tu archivo de respaldo.')}
 };
@@ -383,33 +389,12 @@ async function galeria(t){
   if(!notas.length)box.append(el('p','','No pude traer noticias. Búscalas en cada sitio:'));
   if(notas.length<5)medios.forEach(([medio,base])=>{const a=enlace('cuadro',base+'?s='+encodeURIComponent(t.artista));a.textContent='Buscar en '+medio;box.append(a)});
 }
-const lp=()=>{try{return JSON.parse(localStorage.getItem('precios'))||[]}catch(e){return []}};
-const gp=v=>{localStorage.setItem('precios',JSON.stringify(v));precios()};
 const resta=c=>{let s=Math.floor((new Date(c)-Date.now())/1000);if(s<=0)return '🎸 ¡Comenzó la preventa!';
   const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return `⏳ ${d} d ${h} h ${m} min ${s%60} s`};
-function precios(){
-  const q=nodia($('buscar').value);$('lprecios').replaceChildren();
-  const lista=lp().filter(p=>nodia(p.artista).includes(q)).sort((a,b)=>(a.preventa||'9').localeCompare(b.preventa||'9'));
-  if(!lista.length)$('lprecios').append(el('p','','No tienes datos guardados para esa búsqueda.'));
-  lista.forEach(p=>{
-    const c=el('div','pv');
-    c.append(el('span','art',p.artista));
-    if(p.fecha)c.append(el('span','sub','Concierto: '+new Date(p.fecha+'T12:00').toLocaleDateString('es-CL',{dateStyle:'long'})));
-    if(p.valores)c.append(el('span','sub','Precios: '+p.valores));
-    if(p.preventa){
-      c.append(el('span','sub','Preventa: '+new Date(p.preventa).toLocaleString('es-CL',{dateStyle:'long',timeStyle:'short'})));
-      const k=el('span','cuenta reloj',resta(p.preventa));k.dataset.c=p.preventa;c.append(k);
-    }
-    const b=el('button','','Eliminar');b.onclick=()=>{if(b.textContent!=='Sí, eliminar'){b.textContent='Sí, eliminar';return}gp(lp().filter(x=>x.id!==p.id))};
-    c.append(b);$('lprecios').append(c);
-  });
-}
 $('buscar').oninput=()=>{
-  precios();const t=$('buscar').value.trim();
+  preventas();const t=$('buscar').value.trim();
   [['bpt','puntoticket.com'],['btm','ticketmaster.cl']].forEach(([id,sitio])=>$(id).href=t?'https://www.google.com/search?q='+encodeURIComponent(`site:${sitio} ${t} preventa precios`):'https://www.'+sitio);
 };
-$('fprecio').onsubmit=e=>{e.preventDefault();gp([...lp(),{id:Date.now(),artista:$('xart').value.trim(),fecha:$('xfecha').value,valores:$('xval').value.trim(),preventa:$('xpre').value}]);$('fprecio').reset()};
-
 let ac,riff=null;
 const audio=()=>{ac=ac||new AudioContext();if(ac.state==='suspended')ac.resume();return ac};
 document.addEventListener('pointerdown',audio,{once:true});
@@ -428,16 +413,63 @@ function alarmar(nombre){
   navigator.vibrate?.([500,200,500]);
 }
 $('parar').onclick=()=>{clearInterval(riff);riff=null;$('alerta').hidden=true};
-$('probar').onclick=tocar;
 setInterval(()=>{
   document.querySelectorAll('.reloj').forEach(k=>k.textContent=resta(k.dataset.c));
   const sonadas=JSON.parse(localStorage.getItem('sonadas')||'[]');
-  [...lp().map(p=>[p.id,p.artista,p.preventa]),...leer().map(p=>[p.id,p.artista,p.cuando])].forEach(([id,n,c])=>{
+  leer().map(p=>[p.id,p.artista,p.cuando]).forEach(([id,n,c])=>{
     const pasado=Date.now()-new Date(c);
     if(c&&pasado>=0&&pasado<6e5&&!sonadas.includes(id)){sonadas.push(id);localStorage.setItem('sonadas',JSON.stringify(sonadas));alarmar(n)}
   });
 },1000);
-precios();
+// pasar datos guardados en la antigua pestaña Precios
+const viejos=JSON.parse(localStorage.getItem('precios')||'[]');
+if(viejos.length){guardar([...leer(),...viejos.map(p=>({...p,cuando:p.preventa}))]);localStorage.removeItem('precios')}
+preventas();fotosPreventas();
+let cargada=false;
+async function playlist(){
+  if(cargada)return;
+  $('pestado').textContent='Cargando…';
+  try{
+    const r=await fetch('https://itunes.apple.com/cl/rss/topsongs/limit=25/genre=21/json');
+    const lista=(await r.json()).feed.entry.map(x=>({n:x['im:name'].label,a:x['im:artist'].label,img:x['im:image'].at(-1).label,u:x.link.find(l=>l.attributes.type?.startsWith('audio'))?.attributes.href,w:x.link.find(l=>l.attributes.rel==='alternate')?.attributes.href})).filter(x=>x.u);
+    const au=$('pau');let actual=0;
+    const sonar=i=>{actual=i;au.src=lista[i].u;au.play();$('pestado').textContent='Sonando: '+lista[i].n+' · '+lista[i].a};
+    au.onended=()=>sonar((actual+1)%lista.length);
+    $('plistas').replaceChildren(...lista.map((x,i)=>{
+      const fila=el('div','pista'),b=el('button',''),img=el('img',''),txt=el('span','',`${i+1}. ${x.n}`);
+      img.src=x.img;img.alt='';txt.append(el('small','sub',x.a));b.append(img,txt);b.onclick=()=>sonar(i);fila.append(b);
+      if(x.w){const w=el('a','add','↗');w.href=x.w;w.target='_blank';w.rel='noopener';w.title='Escuchar completa en Apple Music';fila.append(w)}
+      return fila;
+    }));
+    au.src=lista[0].u;$('pestado').textContent='Muestras de Apple Music';cargada=true;
+  }catch(e){$('pestado').textContent='La playlist necesita conexión a internet.'}
+}
+let conRadios=false;
+async function radios(){
+  if(conRadios)return;
+  $('restado').textContent='Buscando radios…';
+  const pedir=async p=>{
+    const r=await fetch('https://de1.api.radio-browser.info/json/stations/search?'+new URLSearchParams({hidebroken:'true',is_https:'true',order:'clickcount',reverse:'true',...p}));
+    return r.json();
+  };
+  try{
+    const grupos=await Promise.all([
+      ...['Futuro','Rock & Pop','Sonar'].map(name=>pedir({countrycode:'CL',name,limit:'1'})),
+      pedir({countrycode:'CL',tag:'rock',limit:'8'}),pedir({tag:'classic rock',limit:'8'})
+    ]);
+    const vistas=new Set(),lista=grupos.flat().filter(x=>x.url_resolved?.startsWith('https')&&!vistas.has(nodia(x.name))&&vistas.add(nodia(x.name)));
+    $('rlistas').replaceChildren(...lista.map(x=>{
+      const b=el('button','','▶ '+x.name.trim()+(x.countrycode?' · '+x.countrycode:''));b.style.cssText='width:100%;text-align:left;margin-bottom:.4rem';
+      b.onclick=()=>{
+        const au=$('rau');au.src=x.url_resolved;$('restado').textContent='Conectando…';
+        au.play().then(()=>$('restado').textContent='En vivo: '+x.name.trim()).catch(()=>$('restado').textContent='Esta radio no responde. Prueba otra.');
+      };
+      return b;
+    }));
+    $('restado').textContent=lista.length?'Elige una radio':'No encontré radios.';conRadios=lista.length>0;
+  }catch(e){$('restado').textContent='Las radios necesitan conexión a internet.'}
+}
+$('rau').onplay=()=>$('pau').pause();$('pau').addEventListener('play',()=>$('rau').pause());
 </script>
 </body>
 </html>
