@@ -52,10 +52,15 @@ header{position:relative;display:flex;align-items:flex-start;gap:.6rem}header h1
 #alerta{position:fixed;inset:auto 1rem 1rem;z-index:20;background:var(--card);border:3px solid var(--hot);border-radius:1rem;padding:1rem;text-align:center;font-weight:700}#alerta[hidden]{display:none}
 #precios .pv .sub{display:block}
 .pista{display:flex;gap:.4rem;margin-bottom:.4rem}.pista button{flex:1;display:flex;gap:.7rem;align-items:center;text-align:left;padding:.4rem;min-width:0}.pista img{width:3rem;height:3rem;border-radius:.4rem}.pista small{display:block}
+.barra{position:relative;display:flex;justify-content:space-between}#vabrir{font-size:1.4rem;padding:.3rem 1rem}
+#vmenu{position:absolute;right:0;top:3.2rem;z-index:6;display:grid;gap:.5rem;min-width:13rem;padding:.6rem;background:var(--card);border:1px solid var(--line);border-radius:.9rem;box-shadow:0 8px 24px #000c}#vmenu[hidden]{display:none}
+#banner{min-height:13rem;margin:.8rem 0;border-radius:1rem;padding:1rem;display:flex;flex-direction:column;justify-content:flex-end;background:var(--card) center 25%/cover;color:#fff}#banner h2,#banner p{margin:0}
+#intro a{color:#ffb21c;font-size:.8rem}
 </style>
 </head>
 <body>
 <section id="lock" hidden style="position:fixed;inset:0;z-index:9;background:#0a0708;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1rem;padding:1.5rem">
+<img src="calavera.gif" alt="Calavera en llamas moviendo la mandíbula" style="width:min(70%,15rem);border-radius:1.2rem">
 <h1>Mis entradas</h1><button id="unlock" class="main">Entrar con huella</button><p id="lmsg" role="status"></p>
 </section>
 <div id="alerta" role="alert" hidden><p id="atexto"></p><button id="parar" class="main">Detener alarma</button></div>
@@ -85,20 +90,21 @@ header{position:relative;display:flex;align-items:flex-start;gap:.6rem}header h1
 <div class="row"></div>
 </section>
 <section id="view" hidden>
-<button id="back">Volver</button>
-<h2 id="vtitle"></h2>
-<p id="vcuenta" class="cuenta"></p>
-<div class="row"><button id="puerta" class="main">🚪 Modo puerta</button></div>
+<div class="barra"><button id="back">Volver</button><button id="vabrir" aria-label="Opciones de la entrada" aria-expanded="false">⋮</button>
+<div id="vmenu" hidden><button id="puerta">🚪 Modo puerta</button><label class="add">➕ Agregar otro PDF<input type="file" id="mas" accept="application/pdf,.pdf" multiple hidden></label><label class="add">🖼️ Cambiar foto<input type="file" id="foto" accept="image/*" hidden></label><button id="del">Eliminar entrada</button></div></div>
+<div id="banner"><h2 id="vtitle"></h2><p id="vcuenta" class="cuenta"></p></div>
+<div id="intro"></div>
+
 <button id="salir" class="main" hidden>Salir del modo puerta</button>
 <div id="pages"></div>
 <div><h2>Noticias de la banda</h2><div id="gal"></div></div>
 <div><h2>Escuchar</h2><div id="mus"></div></div>
-<label class="add main" style="margin:.5rem 0">➕ Agregar otro PDF<input type="file" id="mas" accept="application/pdf,.pdf" multiple hidden></label>
+
 <div class="row">
 <label style="width:100%">Hora del aviso<input id="hora" type="time" value="12:00"></label>
 <button id="alarma" class="main">🔔 Programar aviso</button>
-<label class="add">🖼️ Cambiar foto<input type="file" id="foto" accept="image/*" hidden></label>
-<button id="del">Eliminar entrada</button>
+
+
 </div>
 </section>
 </main>
@@ -164,7 +170,7 @@ function render(){
 
 async function open(t){
   current=t;$('home').hidden=true;$('view').hidden=false;scrollTo(0,0);
-  $('vtitle').textContent=t.artista;$('vcuenta').textContent=faltan(t.fecha);musica(t);galeria(t);$('del').textContent='Eliminar entrada';
+  $('vtitle').textContent=t.artista;$('vcuenta').textContent=faltan(t.fecha);musica(t);presentar(t);vmenu(false);galeria(t);$('del').textContent='Eliminar entrada';
   const box=$('pages');box.textContent='Abriendo el PDF…';
   const list=t.pdfs||[t.pdf],frag=document.createDocumentFragment();
   for(let n=0;n<list.length;n++){
@@ -192,12 +198,13 @@ const home=()=>{$('mus').replaceChildren();$('gal').replaceChildren();current=nu
 const closeForm=()=>{$('form').reset();$('form').hidden=true;$('add').hidden=false;file=null};
 $('back').onclick=home;$('cancel').onclick=closeForm;
 $('file').onchange=e=>{
-  file=e.target.files[0];e.target.value='';if(!file)return;
-  files=[...e.target.files];$('fname').textContent=files.map(x=>x.name).join(', ');$('artista').value=file.name.replace(/\.pdf$/i,'').replace(/[_-]+/g,' ').slice(0,80);
+  files=[...e.target.files];file=files[0];e.target.value='';if(!file)return;
+  $('fname').textContent=files.map(x=>x.name).join(', ');$('artista').value=file.name.replace(/\.pdf$/i,'').replace(/[_-]+/g,' ').slice(0,80);
   $('form').hidden=false;$('add').hidden=true;$('form').scrollIntoView({behavior:'smooth'});
 };
 $('form').onsubmit=async e=>{
-  e.preventDefault();$('save').disabled=true;$('save').textContent='Guardando…';
+  e.preventDefault();
+  if(!files?.length){say('Selecciona el PDF de nuevo.');return}$('save').disabled=true;$('save').textContent='Guardando…';
   try{
     await run('readwrite',st=>st.put({id:Date.now(),artista:$('artista').value.trim(),fecha:$('fecha').value,lugar:$('lugar').value.trim(),pdfs:files}));
     await load();
@@ -216,7 +223,7 @@ $('mas').onchange=e=>{
 };
 $('foto').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';
-  if(f&&current)await ponerFoto(current.id,f);
+  if(f&&current){await ponerFoto(current.id,f);banner(current)}
 };
 window.addEventListener('online',()=>{if(db)completarFotos()});
 $('alarma').onclick=()=>{
@@ -470,6 +477,30 @@ async function radios(){
   }catch(e){$('restado').textContent='Las radios necesitan conexión a internet.'}
 }
 $('rau').onplay=()=>$('pau').pause();$('pau').addEventListener('play',()=>$('rau').pause());
+const vmenu=on=>{$('vmenu').hidden=!on;$('vabrir').setAttribute('aria-expanded',on)};
+$('vabrir').onclick=()=>vmenu($('vmenu').hidden);
+document.addEventListener('click',e=>{
+  if(e.target.closest('#vabrir'))return;
+  const dentro=e.target.closest('#vmenu');
+  if(!dentro||(e.target.tagName==='BUTTON'&&e.target.textContent!=='Sí, eliminar'))vmenu(false);
+});
+['mas','foto'].forEach(id=>$(id).addEventListener('change',()=>vmenu(false)));
+let urlBanner;
+function banner(t){
+  if(urlBanner)URL.revokeObjectURL(urlBanner);urlBanner=t.foto?URL.createObjectURL(t.foto):null;
+  $('banner').style.backgroundImage='linear-gradient(rgba(0,0,0,.1),rgba(0,0,0,.85))'+(urlBanner?`,url(${urlBanner})`:'');
+}
+async function presentar(t){
+  banner(t);const box=$('intro');box.textContent='';
+  try{
+    const r=await fetch('https://es.wikipedia.org/w/api.php?'+new URLSearchParams({action:'query',format:'json',origin:'*',generator:'search',gsrsearch:t.artista+' banda música',gsrlimit:'1',prop:'extracts',exintro:'1',explaintext:'1',exsentences:'3'}));
+    const p=Object.values((await r.json()).query?.pages||{})[0];
+    if(current!==t)return;
+    if(!p?.extract||!nodia(p.title).includes(nodia(t.artista))){box.textContent='No encontré una presentación de este artista.';return}
+    const a=el('a','','Fuente: Wikipedia (CC BY-SA)');a.href='https://es.wikipedia.org/?curid='+p.pageid;a.target='_blank';a.rel='noopener';
+    box.replaceChildren(el('p','',p.extract),a);
+  }catch(e){if(current===t)box.textContent='La presentación necesita conexión a internet.'}
+}
 </script>
 </body>
 </html>
