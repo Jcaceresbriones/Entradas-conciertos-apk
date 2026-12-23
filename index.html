@@ -34,7 +34,7 @@ h1{font-size:2.3rem;color:#ffb21c;text-shadow:0 3px 0 #e0261b,0 0 18px #ff5a00;p
 body{min-height:100vh}body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(rgba(10,7,8,.55),rgba(10,7,8,.85)),url(fondo.jpg) center/cover #0a0708}html{background:#0a0708}body{background:transparent}
 #lock[hidden]{display:none!important}
 #view.puerta{position:fixed;inset:0;z-index:8;overflow:auto;background:#fff;color:#000;padding:.5rem}
-.puerta>:not(#pages):not(#salir),.puerta #pages button{display:none!important}
+.puerta>:not(#pages):not(#salir):not(#qr):not(#completa),.puerta #pages button{display:none!important}
 #salir{width:100%;margin-bottom:.5rem}
 .cuenta{display:block;color:#ffb21c;font-weight:700}
 .confoto .info{flex:1;min-height:9rem;display:flex;flex-direction:column;justify-content:flex-end;background-size:cover;background-position:center 25%;color:#fff}.confoto .sub{color:#eee}
@@ -56,6 +56,8 @@ header{position:relative;display:flex;align-items:flex-start;gap:.6rem}header h1
 #vmenu{position:absolute;right:0;top:3.2rem;z-index:6;display:grid;gap:.5rem;min-width:13rem;padding:.6rem;background:var(--card);border:1px solid var(--line);border-radius:.9rem;box-shadow:0 8px 24px #000c}#vmenu[hidden]{display:none}
 #banner{min-height:13rem;margin:.8rem 0;border-radius:1rem;padding:1rem;display:flex;flex-direction:column;justify-content:flex-end;background:var(--card) center 25%/cover;color:#fff}#banner h2,#banner p{margin:0}
 #intro a{color:#ffb21c;font-size:.8rem}
+#view.puerta{display:flex;flex-direction:column}.puerta>*{flex:none}.puerta:not(.completa) #pages{display:none}
+#qr{margin:auto 0;width:100%;text-align:center}#qr canvas{width:auto;max-width:100%;max-height:72vh;margin:0 auto;display:block;border-radius:0}#completa{margin-top:.5rem}
 </style>
 </head>
 <body>
@@ -96,6 +98,8 @@ header{position:relative;display:flex;align-items:flex-start;gap:.6rem}header h1
 <div id="intro"></div>
 
 <button id="salir" class="main" hidden>Salir del modo puerta</button>
+<div id="qr" hidden></div>
+<button id="completa" hidden>Ver entrada completa</button>
 <div id="pages"></div>
 <div><h2>Noticias de la banda</h2><div id="gal"></div></div>
 <div><h2>Escuchar</h2><div id="mus"></div></div>
@@ -108,6 +112,7 @@ header{position:relative;display:flex;align-items:flex-start;gap:.6rem}header h1
 </div>
 </section>
 </main>
+<script src="jsqr.js"></script>
 <script src="pdf.min.js"></script>
 <script src="pdf.worker.min.js"></script>
 <script>
@@ -281,6 +286,7 @@ let wake=null;
 const despierto=async()=>{try{wake=await navigator.wakeLock?.request('screen')}catch(e){}};
 function puerta(on){
   $('view').classList.toggle('puerta',on);$('salir').hidden=!on;
+  $('view').classList.remove('completa');$('qr').hidden=!on;$('completa').hidden=!on;$('completa').textContent='Ver entrada completa';$('qr').replaceChildren();if(on)mostrarQR(current);
   if(on){despierto();document.documentElement.requestFullscreen?.().catch(()=>{})}
   else{wake?.release().catch(()=>{});wake=null;if(document.fullscreenElement)document.exitFullscreen()}
 }
@@ -501,6 +507,37 @@ async function presentar(t){
     box.replaceChildren(el('p','',p.extract),a);
   }catch(e){if(current===t)box.textContent='La presentación necesita conexión a internet.'}
 }
+async function codigos(c){
+  if('BarcodeDetector' in window){
+    try{const r=await new BarcodeDetector().detect(c);
+      if(r.length)return r.map(x=>x.boundingBox).sort((a,b)=>b.width*b.height-a.width*a.height)}catch(e){}
+  }
+  const d=c.getContext('2d').getImageData(0,0,c.width,c.height),q=jsQR(d.data,c.width,c.height);
+  if(!q)return [];
+  const p=['topLeftCorner','topRightCorner','bottomLeftCorner','bottomRightCorner'].map(k=>q.location[k]),xs=p.map(v=>v.x),ys=p.map(v=>v.y);
+  const x=Math.min(...xs),y=Math.min(...ys);
+  return [{x,y,width:Math.max(...xs)-x,height:Math.max(...ys)-y}];
+}
+async function mostrarQR(t){
+  const activo=()=>current===t&&$('view').classList.contains('puerta'),box=$('qr');
+  box.textContent='Buscando el código…';
+  const hojas=[...$('pages').querySelectorAll('canvas')];
+  if(!hojas.length){setTimeout(()=>{if(activo())mostrarQR(t)},500);return}
+  const salida=[];
+  for(const c of hojas){
+    for(const b of await codigos(c)){
+      const m=Math.max(b.width,b.height)*.12,x=Math.max(0,b.x-m),y=Math.max(0,b.y-m);
+      const w=Math.min(c.width-x,b.width+2*m),h=Math.min(c.height-y,b.height+2*m);
+      const z=el('canvas','');z.width=1000;z.height=Math.round(1000*h/w);
+      const g=z.getContext('2d');g.imageSmoothingEnabled=false;g.drawImage(c,x,y,w,h,0,0,z.width,z.height);
+      salida.push(z);
+    }
+  }
+  if(!activo())return;
+  if(!salida.length){box.textContent='No detecté un código. Te muestro la entrada completa.';$('view').classList.add('completa');$('completa').hidden=true;return}
+  box.replaceChildren(...salida.flatMap((z,i)=>salida.length>1?[el('p','',`Código ${i+1} de ${salida.length}`),z]:[z]));
+}
+$('completa').onclick=()=>{const full=$('view').classList.toggle('completa');$('qr').hidden=full;$('completa').textContent=full?'Ver solo el código':'Ver entrada completa'};
 </script>
 </body>
 </html>
